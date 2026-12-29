@@ -2,7 +2,7 @@ use axum::{
     response::Html,
     routing::{get, post},
     Router,
-    extract::Multipart,
+    extract::{Multipart, Path},
 };
 
 #[tokio::main]
@@ -11,7 +11,8 @@ async fn main() {
 
     let app = Router::new()
         .route("/", get(home))
-        .route("/upload", post(upload));
+        .route("/upload", post(upload))
+        .route("/files/{filename}", get(download));
 
     let listener = tokio::net::TcpListener::bind("192.168.1.100:3000").await.unwrap();
     axum::serve(listener, app).await.unwrap();
@@ -48,4 +49,19 @@ async fn upload(mut multipart: Multipart) -> &'static str {
         tokio::fs::write(&file_path, &file_bytes).await.unwrap();
     }
     "файл сохранен"
+}
+
+async fn download(Path(filename): Path<String>) -> Result<Vec<u8>, axum::http::StatusCode> {
+    if filename.contains("..") || filename.contains("/") || filename.contains("\\") {
+        return Err(axum::http::StatusCode::BAD_REQUEST);
+    }
+
+    let file_path = std::path::Path::new("storage").join(&filename);
+    let bytes = match tokio::fs::read(&file_path).await {
+        Ok(b) => b,
+        Err(_) => return Err(axum::http::StatusCode::NOT_FOUND),
+    };
+
+    println!("{filename}");
+    Ok(bytes)
 }
